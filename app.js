@@ -18,7 +18,7 @@ const ui = {
 const state = {
   mode: null, // 'camera' | 'photo'
   srcW: 1280, srcH: 720,
-  frameId: 'vega',
+  frameId: 'a40922',
   showMesh: false,
   scanUntil: 0,
   samples: [],
@@ -47,6 +47,9 @@ scene.add(rig);
 const occluder = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshBasicMaterial({ colorWrite: false }));
 occluder.renderOrder = 0;
 rig.add(occluder);
+const occFace = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), occluder.material);
+occFace.renderOrder = 0;
+rig.add(occFace);
 const frames = {};
 let current = null;
 function setFrame(id) {
@@ -162,6 +165,9 @@ function updatePose(P, m, smooth) {
   const hw = state.profile ? state.profile.mm.width : m.width;
   occluder.scale.set(hw / 2 + 5, 115, 100);
   occluder.position.set(0, 10, -12 - 100);
+  // плоская «маска» лица спереди: прячет заушники, которые уходят за щёки и виски
+  occFace.scale.set(hw / 2 - 3, 90, 30);
+  occFace.position.set(0, -5, -40);
 }
 
 function drawMesh(lm, alpha) {

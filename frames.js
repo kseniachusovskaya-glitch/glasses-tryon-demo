@@ -22,6 +22,7 @@ export const CATALOG = [
   { id: 'vega-x', name: 'Вега X', style: 'wayf', mat: 'acetate', color: 'tortoise', lens: [54, 43], bridge: 19, price: 16900, tags: ['итальянский ацетат', 'трапеция'] },
   { id: 'pilot-ti', name: 'Пилот Ti', style: 'avi', mat: 'metal', color: 'silver', lens: [58, 50], bridge: 16, price: 21000, tags: ['титан', 'авиатор'] },
   { id: 'nord', name: 'Норд', style: 'oval', mat: 'acetate', color: 'navy', lens: [53, 40], bridge: 19, price: 14800, tags: ['оверсайз', 'ацетат'] },
+  { id: 'a40922', name: 'Арт. 40922', style: 'round', shape: 'panto', build: 'semirim', mat: 'metal', color: 'gold', lens: [52, 42], bridge: 17, temple: 140, price: 21000, real: true, tags: ['полуободковая', 'модель из каталога'] },
   { id: 'mia-lux', name: 'Мия Люкс', style: 'cat', mat: 'acetate', color: 'black', lens: [54, 43], bridge: 17, price: 19500, tags: ['ручная полировка', 'кошачий глаз'] },
 ];
 
@@ -121,6 +122,11 @@ function outline(style, w, h, n = 120) {
         [x, y] = se(3.2);
         x *= 1 - 0.12 * (0.5 - y / h);
         break;
+      case 'panto':
+        [x, y] = se(2.2);
+        if (y > 0) { y *= 0.9; y += 0.06 * h * ox(x) ** 2; }
+        else x *= 1 - 0.05 * (-y / h);
+        break;
       default: [x, y] = se(2);
     }
     pts.push(new THREE.Vector2(x, y));
@@ -160,6 +166,7 @@ const v3 = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 
 // ---------- сборка оправы ----------
 export function buildFrame(f) {
+  if (f.build === 'semirim') return buildSemiRim(f);
   const [w, h] = f.lens;
   const b = f.bridge;
   const cx = b / 2 + w / 2;
@@ -264,4 +271,123 @@ export function buildFrame(f) {
   root.traverse((o) => { if (o.isMesh && o.renderOrder === 0) o.renderOrder = 2; });
   root.userData = { width: outerX * 2, lensH: h };
   return root;
+}
+
+// ---------- детальная модель: полуободковая оправа (арт. 40922, 52-17-140) ----------
+// Верх: золотой металлический ободок под чёрной ацетатной накладкой, низ: прозрачная леска.
+// Мост и носоупоры золотые, заушник: золотой металл у шарнира, дальше чёрный ацетат с золотой вставкой.
+function buildSemiRim(f) {
+  const [w, h] = f.lens;
+  const b = f.bridge;
+  const cx = b / 2 + w / 2;
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe3c27e, metalness: 1, roughness: 0.18, envMapIntensity: 1.4 });
+  const black = new THREE.MeshPhysicalMaterial({ color: 0x0c0c0e, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const nylon = new THREE.MeshPhysicalMaterial({ color: 0xd0d4da, roughness: 0.1, transparent: true, opacity: 0.6 });
+  const pad = new THREE.MeshPhysicalMaterial({ color: 0xf4f1ea, roughness: 0.15, transparent: true, opacity: 0.55, clearcoat: 1 });
+  const lensM = makeMaterials('metal', 'gold').lens;
+  const inlay = new THREE.MeshStandardMaterial({ map: inlayTexture(), metalness: 1, roughness: 0.3 });
+  const root = new THREE.Group();
+  const front = new THREE.Group();
+  root.add(front);
+  const base = outline('panto', w, h, 160);
+  const n = base.length;
+  const nrm = base.map((p, i) => {
+    const a = base[(i - 1 + n) % n], c = base[(i + 1) % n];
+    const d = new THREE.Vector2(c.x - a.x, c.y - a.y).normalize();
+    return new THREE.Vector2(d.y, -d.x);
+  });
+  const isTop = (p) => p.y > h * 0.16 - h * 0.1 * Math.max(0, p.x / (w / 2));
+  let outerX = 0, hingeY = h * 0.25;
+  for (const mirror of [false, true]) {
+    const sx = mirror ? -1 : 1;
+    const P = (p, dz = 0) => v3(sx * (p.x + cx), p.y, dz);
+    // линза (демо-линза)
+    const lens = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(shift(base, cx, mirror))), lensM);
+    lens.position.z = -0.3; lens.renderOrder = 3;
+    front.add(lens);
+    // индексы верхней дуги по порядку (против часовой: от внешнего края через верх к внутреннему)
+    const idx = [];
+    for (let k = 0; k < n; k++) if (isTop(base[k])) idx.push(k);
+    // упорядочим непрерывно, начиная с точки после разрыва
+    let start = idx.findIndex((k, j) => j > 0 && k !== idx[j - 1] + 1);
+    const arc = start > 0 ? [...idx.slice(start), ...idx.slice(0, start)] : idx;
+    const top = arc.map((k) => base[k]);
+    // золотой ободок по верху
+    front.add(new THREE.Mesh(tube(top.map((p) => P(p, 0.4)), 0.75, false, 120), gold));
+    // чёрная накладка: тоньше у переносицы, толще к виску
+    const th = (p) => 1.1 + 1.9 * Math.max(0, p.x / (w / 2)) ** 1.6;
+    const outerPts = arc.map((k) => base[k].clone().addScaledVector(nrm[k], 0.9 + th(base[k])));
+    const innerPts = arc.map((k) => base[k].clone().addScaledVector(nrm[k], 0.9));
+    const poly = [...outerPts, ...innerPts.reverse()];
+    const sh = new THREE.Shape(shift(poly, cx, mirror));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.4, bevelSegments: 2, curveSegments: 1 });
+    g.translate(0, 0, -1.2);
+    front.add(new THREE.Mesh(g, black));
+    // леска по низу
+    const ends = [];
+    for (let k = arc[arc.length - 1]; ; k = (k + 1) % n) { ends.push(base[k]); if (k === arc[0]) break; }
+    front.add(new THREE.Mesh(tube(ends.map((p) => P(p, 0)), 0.28, false, 120), nylon));
+    // чёрный торец у шарнира (выступ вниз, как на фото)
+    const outerK = arc[0];
+    const op = base[outerK];
+    const endShape = new THREE.Shape([
+      new THREE.Vector2(op.x - 1.5, op.y + 3.2), new THREE.Vector2(op.x + 3.2, op.y + 3.6),
+      new THREE.Vector2(op.x + 3.4, op.y - 1.5), new THREE.Vector2(op.x + 1.4, op.y - 4.5), new THREE.Vector2(op.x - 0.6, op.y - 0.5),
+    ].map((p) => new THREE.Vector2(mirror ? -(p.x + cx) : p.x + cx, p.y)));
+    const eg = new THREE.ExtrudeGeometry(endShape, { depth: 3.2, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.5, bevelSegments: 2 });
+    eg.translate(0, 0, -1.4);
+    front.add(new THREE.Mesh(eg, black));
+    outerX = Math.max(outerX, op.x + cx + 3.4);
+    hingeY = op.y + 1.5;
+    // носоупор
+    const pd = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), pad);
+    pd.scale.set(2.8, 5.4, 1.2);
+    pd.position.set(sx * (b / 2 - 0.2), -h * 0.06, -7.5);
+    pd.rotation.set(0, sx * 0.75, sx * 0.2);
+    front.add(pd);
+    const inner = top[top.length - 1];
+    front.add(new THREE.Mesh(tube([P(inner, 0), v3(sx * (b / 2 + 2.2), h * 0.05, -3), v3(sx * (b / 2 + 0.6), -h * 0.04, -6.8)], 0.45, false, 24), gold));
+  }
+  // мост: золотой, чуть выгнутый
+  const topInnerY = h * 0.3;
+  front.add(new THREE.Mesh(tube([v3(-b / 2 - 2, topInnerY, 0.3), v3(0, topInnerY + 1.6, 1.4), v3(b / 2 + 2, topInnerY, 0.3)], 1.05, false, 40), gold));
+  // заушники
+  const L = f.temple || 140;
+  const yH = hingeY;
+  const xe = outerX - 1.2;
+  for (const s of [-1, 1]) {
+    front.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 6), gold).translateX(s * xe).translateY(yH).translateZ(-4));
+    const pts = [v3(s * xe, yH, -6), v3(s * (xe + 1.5), yH + 0.4, -35), v3(s * (xe + 3), yH, -L * 0.68), v3(s * (xe + 3.5), yH - 3, -L * 0.8), v3(s * (xe + 2.5), yH - 16, -L * 0.9), v3(s * (xe + 1), yH - 26, -L * 0.94)];
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const sub = (a, c, r, mat) => {
+      const pp = [];
+      for (let i = 0; i <= 24; i++) pp.push(curve.getPoint(a + ((c - a) * i) / 24));
+      root.add(new THREE.Mesh(tube(pp, r, false, 48), mat));
+    };
+    sub(0, 0.05, 0.9, gold); // металл у шарнира
+    sub(0.045, 1, 1.4, black); // ацетат
+    sub(0.07, 0.085, 1.6, gold); // золотое кольцо
+    sub(0.085, 0.3, 1.5, inlay); // декоративная металлическая вставка
+  }
+  front.rotation.x = 0.12;
+  root.traverse((o) => { if (o.isMesh && o.renderOrder === 0) o.renderOrder = 2; });
+  root.userData = { width: outerX * 2, lensH: h };
+  return root;
+}
+
+// гравировка вставки: простой геометрический орнамент
+let _inlay;
+function inlayTexture() {
+  if (_inlay) return _inlay;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#cdb27a'; g.fillRect(0, 0, 256, 32);
+  g.strokeStyle = '#3a3226'; g.lineWidth = 3;
+  for (let x = 0; x < 256; x += 16) { g.strokeRect(x + 3, 7, 10, 18); g.beginPath(); g.moveTo(x + 8, 7); g.lineTo(x + 8, 18); g.stroke(); }
+  _inlay = new THREE.CanvasTexture(c);
+  _inlay.colorSpace = THREE.SRGBColorSpace;
+  _inlay.wrapS = _inlay.wrapT = THREE.RepeatWrapping;
+  _inlay.repeat.set(6, 1);
+  return _inlay;
 }
