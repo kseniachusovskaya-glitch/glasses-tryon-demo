@@ -22,7 +22,7 @@ export const CATALOG = [
   { id: 'vega-x', name: 'Вега X', style: 'wayf', mat: 'acetate', color: 'tortoise', lens: [54, 43], bridge: 19, price: 16900, tags: ['итальянский ацетат', 'трапеция'] },
   { id: 'pilot-ti', name: 'Пилот Ti', style: 'avi', mat: 'metal', color: 'silver', lens: [58, 50], bridge: 16, price: 21000, tags: ['титан', 'авиатор'] },
   { id: 'nord', name: 'Норд', style: 'oval', mat: 'acetate', color: 'navy', lens: [53, 40], bridge: 19, price: 14800, tags: ['оверсайз', 'ацетат'] },
-  { id: 'a40922', name: 'Арт. 40922', style: 'round', shape: 'panto', build: 'semirim', mat: 'metal', color: 'gold', lens: [52, 42], bridge: 17, temple: 140, price: 21000, real: true, tags: ['полуободковая', 'модель из каталога'] },
+  { id: 'a40922', name: 'Арт. 40922', style: 'round', shape: 'panto', build: 'semirim', mat: 'metal', color: 'gold', lens: [52, 44], bridge: 17, temple: 140, price: 21000, real: true, tags: ['полуободковая', 'модель из каталога'] },
   { id: 'mia-lux', name: 'Мия Люкс', style: 'cat', mat: 'acetate', color: 'black', lens: [54, 43], bridge: 17, price: 19500, tags: ['ручная полировка', 'кошачий глаз'] },
 ];
 
@@ -123,9 +123,9 @@ function outline(style, w, h, n = 120) {
         x *= 1 - 0.12 * (0.5 - y / h);
         break;
       case 'panto':
-        [x, y] = se(2.2);
-        if (y > 0) { y *= 0.9; y += 0.06 * h * ox(x) ** 2; }
-        else x *= 1 - 0.05 * (-y / h);
+        if (s > 0) { [x, y] = se(3.4); y *= 0.88; y += 0.05 * h * ox(x) ** 3; }
+        else [x, y] = se(2.1);
+        if (s <= 0) x *= 1 - 0.05 * (-y / h);
         break;
       default: [x, y] = se(2);
     }
@@ -315,7 +315,7 @@ function buildSemiRim(f) {
     // золотой ободок по верху
     front.add(new THREE.Mesh(tube(top.map((p) => P(p, 0.4)), 0.75, false, 120), gold));
     // чёрная накладка: тоньше у переносицы, толще к виску
-    const th = (p) => 1.1 + 1.9 * Math.max(0, p.x / (w / 2)) ** 1.6;
+    const th = (p) => 1.3 + 1.6 * Math.max(0, p.x / (w / 2)) ** 3;
     const outerPts = arc.map((k) => base[k].clone().addScaledVector(nrm[k], 0.9 + th(base[k])));
     const innerPts = arc.map((k) => base[k].clone().addScaledVector(nrm[k], 0.9));
     const poly = [...outerPts, ...innerPts.reverse()];
@@ -332,7 +332,7 @@ function buildSemiRim(f) {
     const op = base[outerK];
     const endShape = new THREE.Shape([
       new THREE.Vector2(op.x - 1.5, op.y + 3.2), new THREE.Vector2(op.x + 3.2, op.y + 3.6),
-      new THREE.Vector2(op.x + 3.4, op.y - 1.5), new THREE.Vector2(op.x + 1.4, op.y - 4.5), new THREE.Vector2(op.x - 0.6, op.y - 0.5),
+      new THREE.Vector2(op.x + 3.4, op.y - 2.5), new THREE.Vector2(op.x + 1.6, op.y - 6.5), new THREE.Vector2(op.x - 0.6, op.y - 1.5),
     ].map((p) => new THREE.Vector2(mirror ? -(p.x + cx) : p.x + cx, p.y)));
     const eg = new THREE.ExtrudeGeometry(endShape, { depth: 3.2, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.5, bevelSegments: 2 });
     eg.translate(0, 0, -1.4);
@@ -349,7 +349,7 @@ function buildSemiRim(f) {
     front.add(new THREE.Mesh(tube([P(inner, 0), v3(sx * (b / 2 + 2.2), h * 0.05, -3), v3(sx * (b / 2 + 0.6), -h * 0.04, -6.8)], 0.45, false, 24), gold));
   }
   // мост: золотой, чуть выгнутый
-  const topInnerY = h * 0.3;
+  const topInnerY = h * 0.36;
   front.add(new THREE.Mesh(tube([v3(-b / 2 - 2, topInnerY, 0.3), v3(0, topInnerY + 1.6, 1.4), v3(b / 2 + 2, topInnerY, 0.3)], 1.05, false, 40), gold));
   // заушники
   const L = f.temple || 140;
